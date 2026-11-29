@@ -30,16 +30,19 @@ import {
     parseEnumList,
 } from "../../utilites/index.js";
 import humps from "humps";
-
+import { auth } from "../../middleware/index.js";
 import MeetingIDRoute from "./[meetingId]/index.js";
+
 const MeetingRoute = express.Router();
+
+MeetingRoute.use(auth());
 
 type ArrangeBy = "title" | "meetingUrl" | "created";
 
 type ArrangeOrder = "asc" | "desc";
 
 MeetingRoute.get(
-    "/",
+    "/all",
     asyncHandler(async (req: Request, res: Response) => {
         let userId = req.store.get(kUserIdStoreKey);
         let userRole = req.store.get(kUserRoleStoreKey);
@@ -178,6 +181,63 @@ MeetingRoute.post(
     asyncHandler(async (req: Request, res: Response) => {
         let userId = req.store.get(kUserIdStoreKey);
         let userRole = req.store.get(kUserRoleStoreKey);
+    }),
+);
+
+MeetingRoute.get(
+    "/overview",
+    asyncHandler(async (req: Request, res: Response) => {
+        let userId = req.store.get(kUserIdStoreKey);
+        let userRole = req.store.get(kUserRoleStoreKey);
+
+        let [activeMeeting, activeCharge] = await Promise.all([
+            prismaClient.meetings.findFirst({
+                where: {
+                    finializedAt: null,
+                },
+                orderBy: {
+                    heldAt: "desc",
+                },
+                select: {
+                    id: true,
+                    title: true,
+                    meetingUrl: true,
+                    heldAt: true,
+                },
+            }),
+
+            prismaClient.charges.findFirst({
+                where: {
+                    userId: userId,
+                    status: $Enums.ChargeStatus.Active,
+                },
+                orderBy: {
+                    created: "desc",
+                },
+                select: {
+                    id: true,
+                    reason: true,
+                    status: true,
+                    amount: true,
+                    description: true,
+                    period: true,
+                },
+            }),
+        ]);
+
+        let payload = {
+            meeting: activeMeeting,
+            charge: activeCharge,
+        };
+
+        res.status(200).json(
+            sendResponse(
+                true,
+                kDefaultSuccessMessage,
+                humps.camelizeKeys(payload),
+                undefined,
+            ),
+        );
     }),
 );
 

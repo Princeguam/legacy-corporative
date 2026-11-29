@@ -13,8 +13,9 @@ import UtilsRoute from "./utils/index.js";
 import AdminRoute from "./admin/index.js";
 import SettingsRoute from "./settings.js";
 import BankAccountRoute from "./bankAccount/index.js";
-import DuesRoute from "./utils/dues.js";
+import DuesRoute from "./dues/index.js";
 import MeetingRoute from "./meeting/index.js";
+import ChargeRoute from "./charges/index.js";
 
 const V1Route = express.Router();
 
@@ -66,4 +67,5 @@ V1Route.use("/setting", SettingsRoute);
 V1Route.use("/bank", BankAccountRoute);
 V1Route.use("/due", DuesRoute);
 V1Route.use("/meeting", MeetingRoute);
+V1Route.use("/charge", ChargeRoute);
 export default V1Route;

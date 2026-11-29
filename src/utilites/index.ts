@@ -1,7 +1,9 @@
 import jwt from "jsonwebtoken";
 import "./bigInt.js";
-import type { $Enums } from "../constants/enums.js";
+import { $Enums } from "../constants/enums.js";
 import { kDefaultMinimumContibutionAmount } from "../constants/values.js";
+import type { Prisma } from "../../generated/prisma/client.js";
+import { kNairaSymbol } from "../constants/strings.js";
 
 export type Range = 3 | 6 | 12;
 
@@ -180,6 +182,24 @@ export function getMonthName(date: Date) {
 export function monthKey(d: Date) {
     return d.toISOString().slice(0, 7);
     // "2026-09"
+}
+
+export async function getActiveAdminIds(prismaTx: Prisma.TransactionClient) {
+    let admins = await prismaTx.users.findMany({
+        where: {
+            isActive: true,
+            role: $Enums.UserRole.Admin,
+            isAdmin: true,
+            isDeleted: false,
+        },
+        select: { id: true },
+    });
+
+    return admins.map((a) => a.id);
+}
+
+export function formatKoboToNaira(kobo: bigint) {
+    return `${kNairaSymbol}${(kobo / 100n).toLocaleString()}`;
 }
 
 export * from "./prismaClient.js";

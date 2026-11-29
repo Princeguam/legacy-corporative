@@ -205,14 +205,15 @@ DashboardRoute.get(
             kDefaultMinimumContibutionAmount * (period === 2026 ? 4n : 12n);
 
         let stats = {
-            total: parseMoneyAmount(total._sum.amount ?? 0n),
+            total: parseMoneyAmount(total._sum.amount ?? 0n) ?? 0,
             stats: {
                 confirmed: confirmedAmount ?? 0,
                 pending: pendingAmount ?? 0,
-                remaining: determineRemainingContribution(
-                    period ?? new Date().getUTCFullYear(),
-                    confirmedAmount ?? 0n,
-                ),
+                remaining:
+                    determineRemainingContribution(
+                        period ?? new Date().getUTCFullYear(),
+                        confirmedAmount ?? 0n,
+                    ) ?? 0,
                 target: target,
             },
         };

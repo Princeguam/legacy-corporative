@@ -13,6 +13,7 @@ import {
     kDefaultMaxQueryCount,
     $Enums,
     kDefaultAllQueryPage,
+    kDefaultMinimumContibutionAmount,
 } from "../../../constants/index.js";
 import {
     sendResponse,
@@ -157,6 +158,83 @@ AdminTransactionRoute.get(
                     totalItems: totalItems,
                     pageData,
                 },
+                undefined,
+            ),
+        );
+    }),
+);
+
+AdminTransactionRoute.get(
+    "/stats",
+    asyncHandler(async (req, res) => {
+        let userId = req.store.get(kUserIdStoreKey);
+        let userRole = req.store.get(kUserRoleStoreKey);
+
+        let period = Number(req.query.period);
+
+        let whereClause: Prisma.PaymentTransactionsAggregateArgs["where"] = {
+            type: $Enums.TransactionType.DEPOSIT,
+        };
+
+        let start = new Date(Date.UTC(period, 0, 1));
+        let end = new Date(Date.UTC(period + 1, 0, 1));
+
+        if (period) {
+            whereClause.period = {
+                gte: start,
+                lt: end,
+            };
+        }
+
+        let [confirmed, pending, userCount] = await prismaClient.$transaction([
+            prismaClient.paymentTransactions.aggregate({
+                where: {
+                    ...whereClause,
+                    status: $Enums.TransactionStatus.CONFIRMED,
+                },
+                _sum: {
+                    amount: true,
+                },
+            }),
+            prismaClient.paymentTransactions.aggregate({
+                where: {
+                    ...whereClause,
+                    status: $Enums.TransactionStatus.PENDING,
+                },
+                _sum: {
+                    amount: true,
+                },
+            }),
+            prismaClient.users.count({
+                where: { isActive: true, isDeleted: false },
+            }),
+        ]);
+
+        let noOfMonths = period === 2026 ? 4n : 12n;
+        let confirmedAmount = parseMoneyAmount(confirmed._sum.amount ?? 0n);
+        let pendingAmount = parseMoneyAmount(pending._sum.amount ?? 0n);
+        let targetAmount =
+            kDefaultMinimumContibutionAmount * BigInt(userCount) * noOfMonths;
+        let remainingAmount =
+            period === 2026
+                ? 0n
+                : targetAmount - (confirmedAmount ? confirmedAmount : 0n);
+
+        let stats = {
+            total: confirmedAmount ?? 0,
+            stats: {
+                confirmed: confirmedAmount ?? 0,
+                pending: pendingAmount ?? 0,
+                remaining: remainingAmount ?? 0,
+                target: targetAmount ?? 0,
+            },
+        };
+
+        res.status(200).json(
+            sendResponse(
+                true,
+                kDefaultSuccessMessage,
+                humps.camelizeKeys(stats),
                 undefined,
             ),
         );

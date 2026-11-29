@@ -26,6 +26,7 @@ import {
     getSkippedPrismaValue,
     Prisma,
     parseMoneyAmount,
+    toId,
 } from "../../../utilites/index.js";
 import humps from "humps";
 import { addDays, endOfMonth, startOfMonth } from "date-fns";
@@ -83,7 +84,7 @@ TransactionIDRoute.put(
     asyncHandler(async (req: Request, res: Response) => {
         let userId = req.store.get(kUserIdStoreKey);
         let userRole = req.store.get(kUserRoleStoreKey);
-        let transactionId = parseInt(String(req.params.transactionId));
+        let transactionId = toId(req.params.transactionId);
 
         let body = req.body ?? {};
 

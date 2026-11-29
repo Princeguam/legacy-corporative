@@ -116,6 +116,7 @@ model Users {
   attendance            Attendance[]
   charges               Charges[]
   dues                  DueTypes[]
+  meetings              Meetings[]
 }
 
 model UserSessions {
@@ -241,12 +242,14 @@ model Charges {
 
 model Meetings {
   id           Int       @id @default(autoincrement())
+  createdById  Int
   title        String
   meetingUrl   String
   heldAt       DateTime
   finializedAt DateTime?
   created      DateTime  @default(now())
   updated      DateTime  @updatedAt
+  createdBy    Users     @relation(fields: [createdById], references: [id], onDelete: Cascade)
 
   attendance Attendance[]
   charges    Charges[]

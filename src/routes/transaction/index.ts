@@ -18,6 +18,7 @@ import {
     $Enums,
     kDefaultAllQueryPage,
     kNotificationTitle,
+    kDefaultMinimumContibutionAmount,
 } from "../../constants/index.js";
 import {
     sendResponse,
@@ -28,6 +29,9 @@ import {
     parseMoneyAmount,
     parseDateRangeValue,
     parseEnumList,
+    getActiveAdminIds,
+    formatKoboToNaira,
+    determineRemainingContribution,
 } from "../../utilites/index.js";
 import bcrypt from "bcrypt";
 import humps from "humps";
@@ -100,6 +104,7 @@ TransactionRoute.get(
 
         let whereClause: Prisma.PaymentTransactionsFindManyArgs["where"] = {
             userId: userId,
+            type: $Enums.TransactionType.DEPOSIT,
         };
 
         if (from || to) {
@@ -160,6 +165,80 @@ TransactionRoute.get(
                     totalItems: totalItems,
                     pageData,
                 },
+                undefined,
+            ),
+        );
+    }),
+);
+
+TransactionRoute.get(
+    "/stats",
+    asyncHandler(async (req: Request, res: Response) => {
+        let userId = req.store.get(kUserIdStoreKey);
+        let userRole = req.store.get(kUserRoleStoreKey);
+
+        let period = Number(req.query.period);
+
+        let whereClause: Prisma.PaymentTransactionsAggregateArgs["where"] = {
+            userId: userId,
+            type: $Enums.TransactionType.DEPOSIT,
+        };
+
+        let start = new Date(Date.UTC(period, 0, 1));
+        let end = new Date(Date.UTC(period + 1, 0, 1));
+
+        if (period) {
+            whereClause.period = {
+                gte: start,
+                lt: end,
+            };
+        }
+
+        let [confirmed, pending] = await prismaClient.$transaction([
+            prismaClient.paymentTransactions.aggregate({
+                where: {
+                    ...whereClause,
+                    status: $Enums.TransactionStatus.CONFIRMED,
+                },
+                _sum: {
+                    amount: true,
+                },
+            }),
+            prismaClient.paymentTransactions.aggregate({
+                where: {
+                    ...whereClause,
+                    status: $Enums.TransactionStatus.PENDING,
+                },
+                _sum: {
+                    amount: true,
+                },
+            }),
+        ]);
+
+        let confirmedAmount = parseMoneyAmount(confirmed._sum.amount ?? 0n);
+        let pendingAmount = parseMoneyAmount(pending._sum.amount ?? 0n);
+
+        let target =
+            kDefaultMinimumContibutionAmount * (period === 2026 ? 4n : 12n);
+
+        let stats = {
+            total: confirmedAmount,
+            stats: {
+                confirmed: confirmedAmount ?? 0,
+                pending: pendingAmount ?? 0,
+                remaining: determineRemainingContribution(
+                    period ?? new Date(),
+                    confirmedAmount ?? 0n,
+                ),
+                target: target,
+            },
+        };
+
+        res.status(200).json(
+            sendResponse(
+                true,
+                kDefaultSuccessMessage,
+                humps.camelizeKeys(stats),
                 undefined,
             ),
         );
@@ -289,35 +368,26 @@ TransactionRoute.post(
             return;
         }
 
-        let paymentExist = await prismaClient.paymentTransactions.findFirst({
-            where: {
-                userId: userId,
-                period: {
-                    gte: start,
-                    lte: end,
-                },
-            },
-            select: { id: true, status: true },
-        });
+        // let paymentExist = await prismaClient.paymentTransactions.findFirst({
+        //     where: {
+        //         userId: userId,
+        //         period: {
+        //             gte: start,
+        //             lte: end,
+        //         },
+        //     },
+        //     select: { id: true, status: true },
+        // });
 
-        if (paymentExist) {
-            let { statusCode, message, errorCode } = HandleServerError(
-                ErrorType.PaymentAlreadyExist,
-            );
-            res.status(statusCode).json(
-                sendResponse(false, message, undefined, errorCode),
-            );
-            return;
-        }
-
-        let activeAdmins = await prismaClient.users.findMany({
-            where: {
-                isActive: true,
-                isAdmin: true,
-                role: $Enums.UserRole.Admin,
-            },
-            select: { id: true },
-        });
+        // if (paymentExist) {
+        //     let { statusCode, message, errorCode } = HandleServerError(
+        //         ErrorType.PaymentAlreadyExist,
+        //     );
+        //     res.status(statusCode).json(
+        //         sendResponse(false, message, undefined, errorCode),
+        //     );
+        //     return;
+        // }
 
         let transact = await prismaClient.$transaction(async (tx) => {
             let newPayment = await tx.paymentTransactions.create({
@@ -344,19 +414,25 @@ TransactionRoute.post(
                 select: $Types.paymentTransactions,
             });
 
-            for (let admin of activeAdmins) {
+            let activeAdminIds = await getActiveAdminIds(tx);
+
+            console.log(activeAdminIds);
+
+            for (let adminId of activeAdminIds) {
                 await tx.notifications.create({
                     data: {
-                        userId: admin.id,
+                        userId: adminId,
                         type: $Enums.NotificationType.Deposit,
                         title: kNotificationTitle.Transaction.DepositMade,
-                        body: `A deposit of ${(newPayment.amount + 1n) / 100n} has been deposited by ${newPayment.depositedBy.fullName}. Click to review the transaction`,
+                        body: `A deposit of ${formatKoboToNaira(newPayment.amount)} has been deposited by ${newPayment.depositedBy.fullName}. Click to review the transaction`,
                     },
                 });
             }
 
             return newPayment;
         });
+
+        console.log(transact);
 
         res.status(200).json(
             sendResponse(

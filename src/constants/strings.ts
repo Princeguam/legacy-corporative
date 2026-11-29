@@ -34,6 +34,8 @@ export const kNotificationTitle = Object.freeze({
     },
     Dues: {
         DuesPaymentSubmtted: "A Dues Payment has been submitted",
+        DuesPaymentApproved: "A Dues Payment has been submitted",
+        DuesPaymentRejected: "A Dues Payment has been Rejected",
     },
     Charges: {
         ChargesPaymentSubmitted: "A Charge Payment has been submitted",

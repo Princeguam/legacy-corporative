@@ -56,6 +56,7 @@ export const ErrorType = {
     MeetingNotFound: 1055,
     DuesIDMissing: 1056,
     ChargeIDMissing: 1057,
+    PaymentStatusConflict: 1058,
 };
 
 interface ErrorResponse {
@@ -292,6 +293,12 @@ export function HandleServerError(type: number): ErrorResponse {
             return {
                 errorCode: type,
                 message: "Feedback ID Not Provided",
+                statusCode: 400,
+            };
+        case ErrorType.PaymentStatusConflict:
+            return {
+                errorCode: type,
+                message: "Payment Transaction Status Conflict",
                 statusCode: 400,
             };
         case ErrorType.FirstNameMissing:

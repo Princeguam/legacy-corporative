@@ -176,7 +176,7 @@ AdminUserIDRoute.put(
                 id: memberId,
             },
             data: {
-                isActive: isAdmin,
+                isAdmin: isAdmin,
                 role: isAdmin ? $Enums.UserRole.Admin : $Enums.UserRole.User,
             },
             select: $Types.users,

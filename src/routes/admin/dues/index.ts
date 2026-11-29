@@ -28,6 +28,7 @@ import {
 } from "../../../utilites/index.js";
 import humps from "humps";
 import { auth } from "../../../middleware/auth.js";
+import AdminDuesIDRoute from "./[duesId]/index.js";
 
 type ArrangeBy = "name" | "description" | "created";
 
@@ -121,7 +122,7 @@ AdminDuesRoute.get(
                     take: count,
                 }),
                 orderBy,
-                select: $Types.users,
+                select: $Types.duesTypes,
             }),
         ]);
 
@@ -218,5 +219,7 @@ AdminDuesRoute.post(
         );
     }),
 );
+
+AdminDuesRoute.use("/", AdminDuesIDRoute);
 
 export default AdminDuesRoute;

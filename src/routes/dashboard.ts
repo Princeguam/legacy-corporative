@@ -159,7 +159,7 @@ DashboardRoute.get(
         };
 
         let start = new Date(Date.UTC(period, 0, 1));
-        let end = new Date(Date.UTC(period + 1), 0, 1);
+        let end = new Date(Date.UTC(period + 1, 0, 1));
 
         if (period) {
             whereClause.period = {
@@ -169,7 +169,11 @@ DashboardRoute.get(
         }
         let [total, confirmed, pending] = await prismaClient.$transaction([
             prismaClient.paymentTransactions.aggregate({
-                where: whereClause,
+                where: {
+                    userId: userId,
+                    status: $Enums.TransactionStatus.CONFIRMED,
+                    type: $Enums.TransactionType.DEPOSIT,
+                },
                 _sum: {
                     amount: true,
                 },
@@ -194,26 +198,25 @@ DashboardRoute.get(
             }),
         ]);
 
-        let confirmentAmount = parseMoneyAmount(confirmed._sum.amount ?? 0n);
+        let confirmedAmount = parseMoneyAmount(confirmed._sum.amount ?? 0n);
         let pendingAmount = parseMoneyAmount(pending._sum.amount ?? 0n);
 
         let target =
             kDefaultMinimumContibutionAmount * (period === 2026 ? 4n : 12n);
 
         let stats = {
-            total: parseMoneyAmount(total._sum.amount ?? 0n),
+            total: parseMoneyAmount(total._sum.amount ?? 0n) ?? 0,
             stats: {
-                confirmed: confirmentAmount ?? 0,
+                confirmed: confirmedAmount ?? 0,
                 pending: pendingAmount ?? 0,
-                remaining: determineRemainingContribution(
-                    period ?? new Date(),
-                    confirmentAmount ?? 0n,
-                ),
+                remaining:
+                    determineRemainingContribution(
+                        period ?? new Date().getUTCFullYear(),
+                        confirmedAmount ?? 0n,
+                    ) ?? 0,
                 target: target,
             },
         };
-
-        console.log(stats);
 
         res.status(200).json(
             sendResponse(

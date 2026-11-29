@@ -63,22 +63,6 @@ export const paymentTransactions = {
     },
 };
 
-export const charges = {
-    id: true,
-    userId: true,
-    reason: true,
-    status: true,
-    amount: true,
-    description: true,
-    period: true,
-    meetingId: true,
-    issuedBy: true,
-    waivedBy: true,
-    waivedAt: true,
-    created: true,
-    updated: true,
-};
-
 export const notifications = {
     id: true,
     userId: true,
@@ -126,7 +110,7 @@ export const duesTypes = {
             fullName: true,
             firstName: true,
             lastName: true,
-            middelName: true,
+            middleName: true,
             passport: true,
             email: true,
         },
@@ -159,9 +143,43 @@ export const meetings = {
     title: true,
     meetingUrl: true,
     heldAt: true,
+    finializedAt: true,
     created: true,
     updated: true,
     attendance: {
         select: attendance,
+    },
+};
+
+export const charges = {
+    id: true,
+    userId: true,
+    reason: true,
+    status: true,
+    amount: true,
+    description: true,
+    period: true,
+    meetingId: true,
+    waivedAt: true,
+    created: true,
+    updated: true,
+    meeting: {
+        select: meetings,
+    },
+    issuedBy: {
+        select: {
+            id: true,
+            fullName: true,
+            email: true,
+            passport: true,
+        },
+    },
+    waivedBy: {
+        select: {
+            id: true,
+            fullName: true,
+            email: true,
+            passport: true,
+        },
     },
 };

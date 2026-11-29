@@ -12,6 +12,7 @@ export const kDefaultRedirectKey = "redirect";
 export const kDefaultCacheKey = "cache";
 export const kUsernameStoreKey = "username";
 export const kUserEmailStoreKey = "email";
+export const kNairaSymbol = "₦";
 export const BASE62 =
     "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 export const kRateLimitKey = "rate_limit";
@@ -30,5 +31,13 @@ export const kNotificationTitle = Object.freeze({
         DepositMade: "A Deposit has been Made",
         DepositApproved: "A Deposit has been Approved",
         DepositRejected: "A Deposit has been Rejected",
+    },
+    Dues: {
+        DuesPaymentSubmtted: "A Dues Payment has been submitted",
+        DuesPaymentApproved: "A Dues Payment has been submitted",
+        DuesPaymentRejected: "A Dues Payment has been Rejected",
+    },
+    Charges: {
+        ChargesPaymentSubmitted: "A Charge Payment has been submitted",
     },
 });

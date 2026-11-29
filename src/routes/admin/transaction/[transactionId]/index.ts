@@ -14,6 +14,7 @@ import {
     $Enums,
     kDefaultAllQueryPage,
     kNotificationTitle,
+    kNairaSymbol,
 } from "../../../../constants/index.js";
 import {
     sendResponse,
@@ -25,6 +26,7 @@ import {
     parseDateRangeValue,
     parseEnumList,
     toId,
+    formatKoboToNaira,
 } from "../../../../utilites/index.js";
 import humps from "humps";
 import { addDays, endOfMonth, startOfMonth } from "date-fns";
@@ -136,10 +138,14 @@ AdminTransactionIDRoute.put(
                     title: isAccepted
                         ? kNotificationTitle.Transaction.DepositApproved
                         : kNotificationTitle.Transaction.DepositRejected,
-                    body: `Your deposit of ${(updated.amount, 1n) / 100n} has been ${isAccepted ? "accepted" : "rejected"}`,
+                    body: `Your deposit of ${formatKoboToNaira(updated.amount)} has been ${isAccepted ? "accepted" : "rejected"}`,
                 },
             });
+
+            return updated;
         });
+
+        console.log(transact);
 
         res.status(200).json(
             sendResponse(

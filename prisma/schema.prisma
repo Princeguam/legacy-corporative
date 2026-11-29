@@ -109,11 +109,14 @@ model Users {
   userSessions          UserSessions[]
   reviewedTransactions  PaymentTransactions[] @relation("reviewer")
   depositedTransactions PaymentTransactions[] @relation("depositor")
+  chargesIssued         Charges[]             @relation("issuer")
+  chargesWaived         Charges[]             @relation("waiver")
   notifications         Notifications[]
   feedbacks             Feedbacks[]
   attendance            Attendance[]
   charges               Charges[]
   dues                  DueTypes[]
+  meetings              Meetings[]
 }
 
 model UserSessions {
@@ -220,13 +223,15 @@ model Charges {
   description String?
   period      DateTime?    @db.Date // for LATE_DUES: which month
   meetingId   Int? // for MISSED_MEETING
-  issuedBy    Int
-  waivedBy    String?
+  issuedById  Int
+  waivedById  Int?
   waivedAt    DateTime?
   created     DateTime     @default(now())
   updated     DateTime     @updatedAt
   meeting     Meetings?    @relation(fields: [meetingId], references: [id])
   users       Users        @relation(fields: [userId], references: [id])
+  issuedBy    Users        @relation("issuer", fields: [issuedById], references: [id])
+  waivedBy    Users?       @relation("waiver", fields: [waivedById], references: [id])
 
   payments PaymentTransactions[]
 
@@ -237,12 +242,14 @@ model Charges {
 
 model Meetings {
   id           Int       @id @default(autoincrement())
+  createdById  Int
   title        String
   meetingUrl   String
   heldAt       DateTime
   finializedAt DateTime?
   created      DateTime  @default(now())
   updated      DateTime  @updatedAt
+  createdBy    Users     @relation(fields: [createdById], references: [id], onDelete: Cascade)
 
   attendance Attendance[]
   charges    Charges[]

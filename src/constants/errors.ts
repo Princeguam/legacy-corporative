@@ -52,6 +52,10 @@ export const ErrorType = {
     NameMissing: 1051,
     DescriptionMissing: 1052,
     DueDateMissing: 1053,
+    MeetingIDMissing: 1054,
+    MeetingNotFound: 1055,
+    DuesIDMissing: 1056,
+    ChargeIDMissing: 1057,
 };
 
 interface ErrorResponse {
@@ -234,6 +238,30 @@ export function HandleServerError(type: number): ErrorResponse {
             return {
                 errorCode: type,
                 message: "Notification ID Not Provided",
+                statusCode: 400,
+            };
+        case ErrorType.MeetingIDMissing:
+            return {
+                errorCode: type,
+                message: "Meeting ID Not Provided",
+                statusCode: 400,
+            };
+        case ErrorType.DuesIDMissing:
+            return {
+                errorCode: type,
+                message: "Dues ID Not Provided",
+                statusCode: 400,
+            };
+        case ErrorType.MeetingNotFound:
+            return {
+                errorCode: type,
+                message: "Meeting Not Found",
+                statusCode: 400,
+            };
+        case ErrorType.ChargeIDMissing:
+            return {
+                errorCode: type,
+                message: "Charge ID Not Provided",
                 statusCode: 400,
             };
         case ErrorType.NotificationNotFound:

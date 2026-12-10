@@ -142,12 +142,17 @@ export const meetings = {
     id: true,
     title: true,
     meetingUrl: true,
+    description: true,
+    googlemeetsId: true,
     heldAt: true,
     finializedAt: true,
     created: true,
     updated: true,
     attendance: {
         select: attendance,
+    },
+    _count: {
+        select: { attendance: true },
     },
 };
 

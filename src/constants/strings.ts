@@ -22,6 +22,8 @@ export const kDefaultFileContentType = "application/octet-stream";
 export const kBaseName = "Legacy Wealth";
 export const kDefaultBucketName = "legacy-wealth-2026-11-19T18-39-32-889Z";
 export const kAppUrl = "https://legacywealth.com.ng";
+export const kLogtailKey = "QzmEUYDDApVYXwvSyaJNzLxy";
+export const kLogtailEndpoint = "s2909602.us-west-2a.betterstackdata.com";
 export const kBrandLogo =
     "https://legacy-wealth-2026-11-19T18-39-32-889Z.s3.eu-central-003.backblazeb2.com/uploads/1795132115776-YWM1Hps9zw3EyEiFn7BqI-png";
 export const kBrandLogoWatermark =
@@ -35,9 +37,10 @@ export const kNotificationTitle = Object.freeze({
     Dues: {
         DuesPaymentSubmtted: "A Dues Payment has been submitted",
         DuesPaymentApproved: "A Dues Payment has been submitted",
-        DuesPaymentRejected: "A Dues Payment has been Rejected",
+        DuesPaymentRejected: "A Dues Payment has been rejected",
     },
     Charges: {
-        ChargesPaymentSubmitted: "A Charge Payment has been submitted",
+        ChargesPaymentSubmitted: "A charge Payment has been submitted",
+        ChargeCreated: "A charge has been created for you",
     },
 });

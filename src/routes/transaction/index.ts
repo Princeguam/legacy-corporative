@@ -416,8 +416,6 @@ TransactionRoute.post(
 
             let activeAdminIds = await getActiveAdminIds(tx);
 
-            console.log(activeAdminIds);
-
             for (let adminId of activeAdminIds) {
                 await tx.notifications.create({
                     data: {
@@ -431,8 +429,6 @@ TransactionRoute.post(
 
             return newPayment;
         });
-
-        console.log(transact);
 
         res.status(200).json(
             sendResponse(

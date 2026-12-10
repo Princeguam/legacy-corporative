@@ -145,8 +145,6 @@ AdminTransactionIDRoute.put(
             return updated;
         });
 
-        console.log(transact);
-
         res.status(200).json(
             sendResponse(
                 true,

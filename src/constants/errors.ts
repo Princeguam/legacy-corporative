@@ -1,4 +1,5 @@
 export const ErrorType = {
+    BackendError: 1000,
     PasswordMissing: 1001,
     EmailMissing: 1002,
     AuthorizationMissing: 1003,
@@ -57,6 +58,14 @@ export const ErrorType = {
     DuesIDMissing: 1056,
     ChargeIDMissing: 1057,
     PaymentStatusConflict: 1058,
+    MeetingDeleteConflict: 1059,
+    MeetingStartDateMissing: 1060,
+    MeetingTitleMissing: 1061,
+    GoogleAuthDisconnected: 1062,
+    MeetingCreationFailed: 1063,
+    MeetingAlreadyEnded: 1064,
+    MeetingUpdateConflict: 1065,
+    MeetingNotStartedYet: 1066,
 };
 
 interface ErrorResponse {
@@ -301,6 +310,55 @@ export function HandleServerError(type: number): ErrorResponse {
                 message: "Payment Transaction Status Conflict",
                 statusCode: 400,
             };
+        case ErrorType.MeetingDeleteConflict:
+            return {
+                errorCode: type,
+                message:
+                    "Meeting Could Not Be Deleted. An Attendance Record Might Exist For The Meeting",
+                statusCode: 400,
+            };
+        case ErrorType.MeetingStartDateMissing:
+            return {
+                errorCode: type,
+                message: "Meeting Start Date Not Provided",
+                statusCode: 400,
+            };
+        case ErrorType.MeetingTitleMissing:
+            return {
+                errorCode: type,
+                message: "Meeting Title Not Provided",
+                statusCode: 400,
+            };
+        case ErrorType.GoogleAuthDisconnected:
+            return {
+                errorCode: type,
+                message: "Google account disconnected. Please re-authorize.",
+                statusCode: 400,
+            };
+        case ErrorType.MeetingCreationFailed:
+            return {
+                errorCode: type,
+                message: "Failed To Create Meeting",
+                statusCode: 400,
+            };
+        case ErrorType.MeetingAlreadyEnded:
+            return {
+                errorCode: type,
+                message: "Meeting Has Already Been Finalized",
+                statusCode: 400,
+            };
+        case ErrorType.MeetingUpdateConflict:
+            return {
+                errorCode: type,
+                message: "Meeting Update Conflict",
+                statusCode: 400,
+            };
+        case ErrorType.MeetingNotStartedYet:
+            return {
+                errorCode: type,
+                message: "Meeting Date Not Reached Yet",
+                statusCode: 400,
+            };
         case ErrorType.FirstNameMissing:
             return {
                 errorCode: type,
@@ -408,6 +466,12 @@ export function HandleServerError(type: number): ErrorResponse {
                 errorCode: type,
                 message: "New Password Not Provided",
                 statusCode: 400,
+            };
+        case ErrorType.BackendError:
+            return {
+                errorCode: type,
+                message: "An unexpected error occured",
+                statusCode: 500,
             };
         default:
             return {

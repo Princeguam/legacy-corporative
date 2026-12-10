@@ -241,15 +241,17 @@ model Charges {
 }
 
 model Meetings {
-  id           Int       @id @default(autoincrement())
-  createdById  Int
-  title        String
-  meetingUrl   String
-  heldAt       DateTime
-  finializedAt DateTime?
-  created      DateTime  @default(now())
-  updated      DateTime  @updatedAt
-  createdBy    Users     @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  id            Int       @id @default(autoincrement())
+  createdById   Int
+  title         String
+  description   String?
+  googlemeetsId String    @unique
+  meetingUrl    String // in building further, maybe i'll make this nullable to account for when the meeting link is not sent by google on creation
+  heldAt        DateTime
+  finializedAt  DateTime?
+  created       DateTime  @default(now())
+  updated       DateTime  @updatedAt
+  createdBy     Users     @relation(fields: [createdById], references: [id], onDelete: Cascade)
 
   attendance Attendance[]
   charges    Charges[]

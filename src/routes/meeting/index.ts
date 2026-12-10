@@ -32,6 +32,7 @@ import {
 import humps from "humps";
 import { auth } from "../../middleware/index.js";
 import MeetingIDRoute from "./[meetingId]/index.js";
+import { logger } from "../../utilites/logger.js";
 
 const MeetingRoute = express.Router();
 
@@ -148,14 +149,13 @@ MeetingRoute.get(
         let pageData = humps.camelizeKeys(
             meetings.map(({ attendance, ...otherData }) => ({
                 ...otherData,
-                attendance: attendance.map((a) => ({
-                    id: a.id,
-                    status: a.status,
-                    joinedAt: a.joinedAt,
-                    joinCount: a.joinCount,
-                })),
             })),
         );
+
+        logger.log({
+            level: "info",
+            message: "This is just supposed to be testing",
+        });
 
         res.status(200).json(
             sendResponse(
@@ -173,14 +173,6 @@ MeetingRoute.get(
                 undefined,
             ),
         );
-    }),
-);
-
-MeetingRoute.post(
-    "/",
-    asyncHandler(async (req: Request, res: Response) => {
-        let userId = req.store.get(kUserIdStoreKey);
-        let userRole = req.store.get(kUserRoleStoreKey);
     }),
 );
 

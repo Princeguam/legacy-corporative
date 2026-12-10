@@ -83,7 +83,7 @@ export function convertToNativeDate(date: Date | string) {
     return new Date(date);
 }
 
-export function isValidDate(date: Date) {
+export function isValidDate(date: Date | string) {
     return !isNaN(new Date(date).getTime());
 }
 
@@ -206,3 +206,5 @@ export * from "./prismaClient.js";
 export * from "./sendResponse.js";
 export * from "./email.js";
 export * from "./s3/index.js";
+export * from "./google/index.js";
+export * from "./logger.js";

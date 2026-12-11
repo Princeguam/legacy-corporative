@@ -88,7 +88,18 @@ Available block shapes:
 
 Each `EmailTextNode` has `type: 'text'` and a nonempty `value`, with optional `bold`, `italic`, `underline`, and `color` properties. Color must be one of `primary`, `muted`, `success`, or `danger`. The HTML renderer escapes every text value and generates only the supported markup with inline email-safe styles. The returned `text` alternative is generated from the same blocks, without visual formatting; buttons appear as their label followed by the URL. Existing plain-text `body` calls continue to work unchanged.
 
-## Confirmed contribution receipt
+## Contribution payment status emails
+
+`createReceiptEmail` sends a status email for a contribution payment after the backend has recorded the final review decision. It supports two statuses:
+
+- `Completed` — sends a contribution receipt with the confirmed amount and receipt number.
+- `Rejected` — sends a payment-status update with the submitted amount and rejection reason. This message is explicitly not a receipt and does not describe the amount as a confirmed contribution.
+
+The function chooses the default subject, title, status label, amount label and explanatory copy from `transaction.status`. You can override `subject`, `title` or `body` when needed. The `body` property accepts plain text or an array of text paragraphs, and all supplied text is escaped.
+
+Both statuses require the bank name and bank account number associated with the payment. The email displays these details instead of a payment reference or payment method. All three date/time fields (`period`, `paidOn` and `reviewedAt`) accept JavaScript `Date` objects, including the `Date` instances returned by Prisma for database `DateTime` fields. Database timestamps are stored in UTC; the template converts them to the configured email timezone, `Africa/Lagos`, when displaying them.
+
+### Confirmed contribution example
 
 ```ts
 import { createReceiptEmail } from './receipt-email.js'
@@ -96,30 +107,55 @@ import { createReceiptEmail } from './receipt-email.js'
 const message = createReceiptEmail({
   to: 'samira.yusuf@example.com',
   recipientName: 'Samira Yusuf',
-  // Optional: subject, title and body. Defaults describe a confirmed contribution.
   transaction: {
     type: 'Contribution',
     status: 'Completed',
     receiptNumber: 'LWC-RCP-2026-0042',
-    transactionId: 'TX-0042',
-    memberId: 'LW-001',
     amountMinor: 8_000_001, // Illustrative: 80,000.01 NGN, recorded in kobo.
-    paidOn: '2026-11-17',
-    approvedAt: '2026-11-18T09:30:00+01:00',
-    approvedBy: 'Cooperative administrator',
-    paymentReference: 'BANK-20261117-0042',
-    paymentMethod: 'Bank transfer', // Optional.
+    period: new Date('2026-11-01T00:00:00.000Z'), // Rendered as November 2026 in Africa/Lagos.
+    paidOn: new Date('2026-11-17T10:15:00.000Z'), // Displayed in Africa/Lagos.
+    reviewedAt: new Date('2026-11-18T08:30:00.000Z'), // Displayed in Africa/Lagos.
+    reviewedBy: 'Cooperative administrator',
+    bankName: 'First Bank',
+    bankAccountNumber: '1234567890',
     description: 'November contribution', // Optional.
   },
 }, { illustrative: true }) // Illustrative example; omit this option for real mail.
 
-// After the backend has persisted and authorized administrator approval:
+// Send only after the backend has persisted and authorized the completed decision:
 // await transporter.sendMail({ from: configuredSender, ...message })
 ```
 
-Use the saved payment record and approval identity when calling the receipt function. The function rejects pending/non-contribution records, missing approval details, invalid dates, and nonpositive or imprecise amounts. These input guards do not perform server authorization, persist approval or prevent duplicate sending; those belong to the backend's approval workflow.
+### Rejected contribution example
 
-`amountMinor` is an exact integer number or `bigint` in NGN kobo. Unsafe JavaScript numbers are rejected. `paidOn` is a calendar date in `YYYY-MM-DD` form; `approvedAt` requires an explicit timezone. The receipt preserves the payment date and displays the confirmation timestamp in UTC. Money is formatted with `Intl.NumberFormat`, including a full currency name.
+```ts
+const message = createReceiptEmail({
+  to: 'samira.yusuf@example.com',
+  recipientName: 'Samira Yusuf',
+  transaction: {
+    type: 'Contribution',
+    status: 'Rejected',
+    amountMinor: 8_000_001, // Illustrative submitted amount in kobo.
+    period: new Date('2026-11-01T00:00:00.000Z'), // Rendered as November 2026 in Africa/Lagos.
+    paidOn: new Date('2026-11-17T10:15:00.000Z'), // Displayed in Africa/Lagos.
+    reviewedAt: new Date('2026-11-18T08:30:00.000Z'), // Displayed in Africa/Lagos.
+    reviewedBy: 'Cooperative administrator',
+    rejectionReason: 'The payment could not be verified.',
+    bankName: 'First Bank',
+    bankAccountNumber: '1234567890',
+    description: 'November contribution', // Optional.
+  },
+})
+
+// Send only after the backend has persisted and authorized the rejected decision:
+// await transporter.sendMail({ from: configuredSender, ...message })
+```
+
+The `transaction` object uses the saved contribution-payment details. It does not require internal `transactionId` or `memberId` fields, nor does it accept `paymentReference` or `paymentMethod`. `bankName`, `bankAccountNumber`, `period`, `paidOn`, `reviewedAt` and `reviewedBy` are required for both statuses. `receiptNumber` is included only for a completed payment and is required for that status. A rejected payment must include a nonempty `rejectionReason`.
+
+The function rejects non-contribution records, statuses other than `Completed` or `Rejected`, missing required details, invalid dates, and nonpositive or imprecise amounts. These input checks do not perform server authorization, persist the review decision or prevent duplicate sending; those responsibilities belong to the backend's payment-review workflow.
+
+`amountMinor` is an exact integer number or `bigint` in NGN kobo. Unsafe JavaScript numbers are rejected. `period`, `paidOn` and `reviewedAt` must each be valid JavaScript `Date` objects; pass the `Date` values returned by Prisma directly rather than converting them to strings. Invalid dates are rejected. The contribution period is displayed as a full month name and four-digit year (for example, `November 2026`). The payment date is displayed as a local calendar date, while the review date includes the local time and timezone abbreviation. All date/time formatting uses `Africa/Lagos`, so UTC timestamps from the database are converted to West Africa Time for display. The review datetime cannot precede the payment datetime. Money is formatted with `Intl.NumberFormat`, including a full currency name.
 
 ## Email rendering
 

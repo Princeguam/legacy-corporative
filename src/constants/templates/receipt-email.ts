@@ -1,12 +1,11 @@
 import { Buffer } from "node:buffer";
 
 /**
- * Standalone backend confirmed-contribution receipt template.
+ * Standalone backend contribution-payment status email template.
+ * Supports Completed and Rejected contribution payments.
  * Returns { to, subject, html, text, attachments }; spread into your mail sender.
  * Body is plain text (paragraphs or newline-separated text); all input is escaped.
- * Tables, inline styles, PNG CID attachments, Outlook conditional wrappers, and
- * safe system-font fallbacks target Gmail, Outlook, Apple Mail and other clients.
- * Only the backend sends mail, after persisting administrator approval.
+ * Only the backend sends mail after persisting the final payment decision.
  */
 
 type EmailBody = string | readonly string[];
@@ -16,7 +15,7 @@ type EmailImageSources = { logo?: string; watermark?: string };
 export type EmailTemplateOptions = {
     /** Optional hosted HTTPS artwork; defaults are included as inline PNG attachments. */
     images?: EmailImageSources;
-    /** Only for sample previews, never set for a real confirmed-payment email. */
+    /** Only for sample previews, never set for a real payment-status email. */
     illustrative?: boolean;
 };
 
@@ -36,28 +35,31 @@ type InlineImage = {
     contentDisposition: "inline";
 };
 
-export type ConfirmedContribution = {
+export type ContributionPayment = {
     type: typeof RECEIPT_TYPE;
-    status: typeof RECEIPT_STATUS;
-    receiptNumber: string;
-    transactionId: string;
-    memberId: string;
+    status: ContributionPaymentStatus;
+    /** A receipt number is only required for a completed payment. */
+    receiptNumber?: string;
     /** An exact positive amount in kobo. Unsafe JavaScript numbers are rejected. */
     amountMinor: number | bigint;
-    /** Recorded calendar date, YYYY-MM-DD. */
-    paidOn: string;
-    /** Server approval timestamp with an explicit UTC offset or Z. */
-    approvedAt: string;
-    approvedBy: string;
-    paymentReference: string;
-    paymentMethod?: string;
+    /** Database datetime identifying the contribution period. Pass the Date returned by Prisma. */
+    period: Date;
+    /** Database datetime when the payment was made. Pass the Date returned by Prisma. */
+    paidOn: Date;
+    /** Database datetime when the payment was reviewed. Pass the Date returned by Prisma. */
+    reviewedAt: Date;
+    reviewedBy: string;
+    /** Required when status is Rejected. */
+    rejectionReason?: string;
+    bankName: string;
+    bankAccountNumber: string;
     description?: string;
 };
 
 export type ReceiptEmailInput = {
     to: string;
     recipientName: string;
-    transaction: ConfirmedContribution;
+    transaction: ContributionPayment;
     subject?: string;
     title?: string;
     body?: EmailBody;
@@ -68,117 +70,82 @@ export function createReceiptEmail(
     options: EmailTemplateOptions = {},
 ): RenderedEmail {
     const transaction = input.transaction;
-    if (
-        !transaction ||
-        transaction.status !== RECEIPT_STATUS ||
-        transaction.type !== RECEIPT_TYPE
-    )
-        throw new TypeError(
-            "A receipt requires a completed contribution. Pending payments cannot produce a receipt.",
-        );
+    if (!transaction || transaction.type !== RECEIPT_TYPE ||
+        !PAYMENT_STATUSES.includes(transaction.status)) {
+        throw new TypeError("Only completed or rejected contribution payments can be emailed.");
+    }
+
+    const isCompleted = transaction.status === "Completed";
+    const copy = isCompleted ? EMAIL_COPY.completed : EMAIL_COPY.rejected;
+    if (!isCompleted && !transaction.rejectionReason?.trim()) {
+        throw new TypeError("rejectionReason is required for a rejected payment.");
+    }
+
     const to = recipientAddress(input.to);
     const name = headerText(input.recipientName, "recipientName");
-    const subject = headerText(
-        input.subject ?? EMAIL_COPY.receiptSubject,
-        "subject",
-    );
-    const title = headerText(input.title ?? EMAIL_COPY.receiptTitle, "title");
+    const subject = headerText(input.subject ?? copy.subject, "subject");
+    const title = headerText(input.title ?? copy.title, "title");
     const amount = moneyParts(transaction.amountMinor);
-    const paidOn = calendarDate(transaction.paidOn);
-    const approvedAt = approvalTimestamp(transaction.approvedAt);
-    if (approvedAt.slice(0, 10) < paidOn)
-        throw new RangeError(
-            "The approval calendar date cannot precede the payment date.",
-        );
-    const rows: Array<{ label: string; value: string; identifier?: boolean }> =
-        [
-            {
-                label: EMAIL_COPY.receiptNumber,
-                value: headerText(transaction.receiptNumber, "receiptNumber"),
-                identifier: true,
-            },
-            {
-                label: EMAIL_COPY.transactionId,
-                value: headerText(transaction.transactionId, "transactionId"),
-                identifier: true,
-            },
-            {
-                label: EMAIL_COPY.memberId,
-                value: headerText(transaction.memberId, "memberId"),
-                identifier: true,
-            },
-            {
-                label: EMAIL_COPY.paymentReference,
-                value: headerText(
-                    transaction.paymentReference,
-                    "paymentReference",
-                ),
-                identifier: true,
-            },
-            { label: EMAIL_COPY.paymentDate, value: formatDate(paidOn) },
-            {
-                label: EMAIL_COPY.approvalDate,
-                value: formatDate(approvedAt, true),
-            },
-            {
-                label: EMAIL_COPY.approvedBy,
-                value: headerText(transaction.approvedBy, "approvedBy"),
-            },
-        ];
-    if (transaction.paymentMethod !== undefined)
+    const period = contributionPeriod(transaction.period);
+    const paidOn = dateTimeValue(transaction.paidOn, "paidOn");
+    const reviewedAt = dateTimeValue(transaction.reviewedAt, "reviewedAt");
+    if (reviewedAt.getTime() < paidOn.getTime())
+        throw new RangeError("The review datetime cannot precede the payment datetime.");
+
+    const rows: Array<{ label: string; value: string; identifier?: boolean }> = [];
+    if (isCompleted) {
         rows.push({
-            label: EMAIL_COPY.paymentMethod,
-            value: headerText(transaction.paymentMethod, "paymentMethod"),
+            label: EMAIL_COPY.receiptNumber,
+            value: headerText(transaction.receiptNumber, "receiptNumber"),
+            identifier: true,
         });
+    }
+    rows.push(
+        { label: EMAIL_COPY.bankName, value: headerText(transaction.bankName, "bankName") },
+        { label: EMAIL_COPY.bankAccountNumber, value: headerText(transaction.bankAccountNumber, "bankAccountNumber"), identifier: true },
+        { label: EMAIL_COPY.contributionPeriod, value: period },
+        { label: EMAIL_COPY.paymentDate, value: formatDate(paidOn) },
+        { label: EMAIL_COPY.reviewedOn, value: formatDate(reviewedAt, true) },
+        { label: EMAIL_COPY.reviewedBy, value: headerText(transaction.reviewedBy, "reviewedBy") },
+    );
     if (transaction.description !== undefined)
-        rows.push({
-            label: EMAIL_COPY.description,
-            value: headerText(transaction.description, "description"),
-        });
+        rows.push({ label: EMAIL_COPY.description, value: headerText(transaction.description, "description") });
+
     const greeting = `Dear ${name},`;
-    const paragraphs = bodyParagraphs(input.body ?? EMAIL_COPY.receiptIntro);
-    const confirmation = `<p style="margin:0 0 ${SPACE.large}px;${LABEL_STYLE}color:${COLOURS["status-success-text"]};"><span aria-hidden="true">&#10003; </span>${escapeHtml(EMAIL_COPY.confirmed)}</p>`;
+    const paragraphs = bodyParagraphs(input.body ?? copy.intro);
+    const statusColour = isCompleted ? COLOURS["status-success-text"] : COLOURS["status-error-text"];
+    const statusIcon = isCompleted ? "&#10003;" : "&#10005;";
+    const status = `<p role="status" style="margin:0 0 ${SPACE.large}px;${LABEL_STYLE}color:${statusColour};"><span aria-hidden="true">${statusIcon} </span>${escapeHtml(copy.status)}</p>`;
     const amountPanel = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${COLOURS["surface-raised"]}" style="padding:${SPACE.large}px;background-color:${COLOURS["surface-raised"]};border:1px solid ${COLOURS["border-subtle"]};border-radius:8px;">
-<p style="margin:0 0 ${SPACE.small}px;${LABEL_STYLE}">${escapeHtml(EMAIL_COPY.amount)}</p><p class="email-money" style="margin:0 0 ${SPACE.small}px;${MONEY_STYLE}word-break:break-word;overflow-wrap:anywhere;" aria-label="${escapeHtml(amount.name)}">${escapeHtml(amount.amount)}</p><p style="margin:0;${LABEL_STYLE}">${escapeHtml(amount.name)}</p></td></tr></table>`;
+<p style="margin:0 0 ${SPACE.small}px;${LABEL_STYLE}">${escapeHtml(copy.amount)}</p><p class="email-money" style="margin:0 0 ${SPACE.small}px;${MONEY_STYLE}word-break:break-word;overflow-wrap:anywhere;" aria-label="${escapeHtml(amount.name)}">${escapeHtml(amount.amount)}</p><p style="margin:0;${LABEL_STYLE}">${escapeHtml(amount.name)}</p></td></tr></table>`;
+    const rejection = !isCompleted
+        ? paragraph(`${EMAIL_COPY.rejectionReason}: ${headerText(transaction.rejectionReason, "rejectionReason")}`)
+        : "";
     const details = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;">${rows.map((row) => detail(row.label, row.identifier ? `<span style="font-family:'IBM Plex Mono','Courier New',Courier,monospace;">${identifierHtml(row.value)}</span>` : escapeHtml(row.value))).join("\n")}</table>`;
-    const content = [
-        paragraph(greeting),
-        ...paragraphs.map(paragraph),
-        confirmation,
-        amountPanel,
-        details,
-        paragraph(EMAIL_COPY.receiptNote),
-    ].join("\n");
+    const content = [paragraph(greeting), ...paragraphs.map(paragraph), status, amountPanel, rejection, details, paragraph(copy.note)].filter(Boolean).join("\n");
+
     return checkedEmail({
         attachments: inlineImages(options),
         to,
         subject,
-        html: renderLayout(
-            subject,
-            title,
-            to,
-            content,
-            EMAIL_COPY.confirmed,
-            options,
-        ),
+        html: renderLayout(subject, title, to, content, copy.status, options),
         text: [
             options.illustrative ? EMAIL_COPY.preview : "",
             BRAND_NAME,
             title,
             greeting,
             ...paragraphs,
-            EMAIL_COPY.confirmed,
-            `${EMAIL_COPY.amount}: ${amount.amount} (${amount.name})`,
+            copy.status,
+            `${copy.amount}: ${amount.amount} (${amount.name})`,
+            ...(!isCompleted ? [`${EMAIL_COPY.rejectionReason}: ${transaction.rejectionReason}`] : []),
             ...rows.map((row) => `${row.label}: ${row.value}`),
-            EMAIL_COPY.receiptNote,
+            copy.note,
             EMAIL_COPY.signoff,
             BRAND_NAME,
             EMAIL_COPY.tagline,
             `Sent to ${to}.`,
             EMAIL_COPY.support,
-        ]
-            .filter(Boolean)
-            .join("\n\n"),
+        ].filter(Boolean).join("\n\n"),
     });
 }
 
@@ -208,27 +175,34 @@ const DEFAULT_IMAGES = {
 } as const;
 
 const EMAIL_COPY = {
-    receiptSubject: "Your contribution has been confirmed",
-    receiptTitle: "Contribution receipt",
-    receiptIntro:
-        "Your contribution has been reviewed and confirmed by your cooperative administrator. Your payment receipt is below.",
-    confirmed: "Payment confirmed",
-    amount: "Confirmed contribution",
+    completed: {
+        subject: "Your contribution has been confirmed",
+        title: "Contribution receipt",
+        intro: "Your contribution has been reviewed and confirmed by your cooperative administrator. Your payment receipt is below.",
+        status: "Payment confirmed",
+        amount: "Confirmed contribution",
+        note: "Keep this receipt for your records. It confirms the contribution shown above.",
+    },
+    rejected: {
+        subject: "Update on your contribution payment",
+        title: "Contribution payment update",
+        intro: "Your contribution payment has been reviewed by your cooperative administrator. Unfortunately, it could not be confirmed. Please review the reason and contact your administrator if you need help.",
+        status: "Payment not accepted",
+        amount: "Submitted amount",
+        note: "This message is a payment status update, not a receipt. The amount above has not been recorded as a confirmed contribution.",
+    },
     receiptNumber: "Receipt number",
-    transactionId: "Transaction ID",
-    memberId: "Member ID",
+    contributionPeriod: "Contribution period",
     paymentDate: "Payment date",
-    approvalDate: "Confirmed on",
-    approvedBy: "Approved by",
-    paymentReference: "Payment reference",
-    paymentMethod: "Payment method",
+    reviewedOn: "Reviewed on",
+    reviewedBy: "Reviewed by",
+    bankName: "Bank name",
+    bankAccountNumber: "Bank account number",
     description: "Description",
-    receiptNote:
-        "Keep this receipt for your records. It confirms the contribution shown above.",
+    rejectionReason: "Reason provided",
     signoff: "Warm regards,",
     tagline: "Rooted in trust. Growing together.",
-    support:
-        "For questions, contact your cooperative administrator through your usual support channel.",
+    support: "For questions, contact your cooperative administrator through your usual support channel.",
     preview: "Illustrative preview — sample recipient and payment details.",
 } as const;
 
@@ -241,6 +215,7 @@ const COLOURS = {
     "border-control": "#648683",
     "action-default": "#005250",
     "status-success-text": "#176344",
+    "status-error-text": "#A12B2B",
     "status-info-background": "#EAF2FF",
 } as const;
 const TYPE = {
@@ -265,9 +240,10 @@ const EMAIL_CURRENCY = "NGN";
 
 const EMAIL_LOCALE = "en-NG";
 
-const EMAIL_TIME_ZONE = "UTC";
+const EMAIL_TIME_ZONE = "Africa/Lagos";
 
-const RECEIPT_STATUS = "Completed";
+const PAYMENT_STATUSES = ["Completed", "Rejected"] as const;
+type ContributionPaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 const RECEIPT_TYPE = "Contribution";
 const MONEY_MINOR_FACTOR = 100n;
@@ -399,34 +375,22 @@ function moneyParts(value: number | bigint): { amount: string; name: string } {
     return { amount: format("symbol"), name: format("name") };
 }
 
-function calendarDate(value: unknown): string {
-    const date = headerText(value, "paidOn");
-    const parsed = new Date(`${date}T00:00:00Z`);
-    if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-        !Number.isFinite(parsed.getTime()) ||
-        parsed.toISOString().slice(0, 10) !== date
-    )
-        throw new TypeError("paidOn must be a valid YYYY-MM-DD calendar date.");
-    return date;
+function dateTimeValue(value: unknown, field: string): Date {
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime()))
+        throw new TypeError(`${field} must be a valid JavaScript Date object.`);
+    return value;
 }
 
-function approvalTimestamp(value: unknown): string {
-    const timestamp = headerText(value, "approvedAt");
-    if (
-        !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(
-            timestamp,
-        ) ||
-        !Number.isFinite(Date.parse(timestamp))
-    )
-        throw new TypeError(
-            "approvedAt must be a valid timestamp with an explicit timezone.",
-        );
-    calendarDate(timestamp.slice(0, 10));
-    return timestamp;
+function contributionPeriod(value: unknown): string {
+    const date = dateTimeValue(value, "period");
+    return new Intl.DateTimeFormat(EMAIL_LOCALE, {
+        month: "long",
+        year: "numeric",
+        timeZone: EMAIL_TIME_ZONE,
+    }).format(date);
 }
 
-function formatDate(value: string, includeTime = false): string {
+function formatDate(value: Date, includeTime = false): string {
     return new Intl.DateTimeFormat(EMAIL_LOCALE, {
         day: "numeric",
         month: "long",
@@ -440,7 +404,7 @@ function formatDate(value: string, includeTime = false): string {
                   timeZoneName: "short" as const,
               }
             : {}),
-    }).format(new Date(includeTime ? value : `${value}T00:00:00Z`));
+    }).format(value);
 }
 
 const uiFont = "'Inter', Arial, Helvetica, sans-serif";

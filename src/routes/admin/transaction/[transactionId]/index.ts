@@ -15,6 +15,8 @@ import {
     kDefaultAllQueryPage,
     kNotificationTitle,
     kNairaSymbol,
+    kBrandLogo,
+    kBrandLogoWatermark,
 } from "../../../../constants/index.js";
 import {
     sendResponse,
@@ -27,9 +29,10 @@ import {
     parseEnumList,
     toId,
     formatKoboToNaira,
+    sendEmail,
 } from "../../../../utilites/index.js";
 import humps from "humps";
-import { addDays, endOfMonth, startOfMonth } from "date-fns";
+import { createReceiptEmail } from "../../../../constants/templates/receipt-email.js";
 
 const AdminTransactionIDRoute = express.Router();
 
@@ -144,6 +147,74 @@ AdminTransactionIDRoute.put(
 
             return updated;
         });
+
+        let message;
+        if (isAccepted) {
+            message = createReceiptEmail(
+                {
+                    to: transact.depositedBy.email,
+                    recipientName:
+                        transact.depositedBy.fullName ??
+                        `${transact.depositedBy.firstName} ${transact.depositedBy.lastName} ${transact.depositedBy.middleName}`,
+                    transaction: {
+                        type: "Contribution",
+                        status: "Completed",
+                        receiptNumber: `LGX-${new Date().getUTCFullYear()}-${transact.id}`,
+                        amountMinor: transact.amount,
+                        period: transact.period,
+                        paidOn: transact.depositedAt ?? transact.created,
+                        reviewedAt: transact.reviewedAt ?? new Date(),
+                        reviewedBy:
+                            transact.reviewedBy?.fullName ??
+                            `${transact.reviewedBy?.firstName} ${transact.reviewedBy?.lastName} ${transact.reviewedBy?.middleName}`,
+                        bankName: transact.bankAccount.bankName,
+                        bankAccountNumber: transact.bankAccount.accountNumber,
+                        description: transact.note ?? "",
+                    },
+                },
+                {
+                    images: {
+                        logo: kBrandLogo,
+                        watermark: kBrandLogoWatermark,
+                    },
+                },
+            );
+        } else {
+            message = createReceiptEmail(
+                {
+                    to: transact.depositedBy.email,
+                    recipientName:
+                        transact.depositedBy.fullName ??
+                        `${transact.depositedBy.firstName} ${transact.depositedBy.lastName} ${transact.depositedBy.middleName}`,
+                    transaction: {
+                        type: "Contribution",
+                        status: "Rejected",
+                        amountMinor: transact.amount,
+                        period: transact.period,
+                        paidOn: transact.depositedAt ?? transact.created,
+                        reviewedAt: transact.reviewedAt ?? new Date(),
+                        reviewedBy:
+                            transact.reviewedBy?.fullName ??
+                            `${transact.reviewedBy?.firstName} ${transact.reviewedBy?.lastName} ${transact.reviewedBy?.middleName}`,
+                        rejectionReason:
+                            "The payment could not be verified. if you think it is a mistake, contact the admin",
+                        bankName: transact.bankAccount.bankName,
+                        bankAccountNumber: transact.bankAccount.accountNumber,
+                        description: transact.note ?? "",
+                    },
+                },
+                {
+                    images: {
+                        logo: kBrandLogo,
+                        watermark: kBrandLogoWatermark,
+                    },
+                },
+            );
+        }
+
+        console.log("Got Here!!");
+
+        sendEmail(message.to, message.subject, message.html);
 
         res.status(200).json(
             sendResponse(

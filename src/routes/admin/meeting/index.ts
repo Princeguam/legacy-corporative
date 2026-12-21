@@ -210,7 +210,6 @@ AdminMeetingRoute.post(
             where: {
                 isActive: true,
                 isDeleted: false,
-                id: { in: [1, 10] },
             },
             select: { email: true },
         });
